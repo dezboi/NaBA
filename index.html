@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="description" content="Nowhere & Back Again — Explore generated stepped-tile worlds, dig up buried treasure, craft weapons and gear at home, and defeat Kaiwan on the prison planet of Saturn." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#1e293b" />
+    <title>Nowhere &amp; Back Again</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%231e293b'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%23facc15' stroke-width='6'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <h1 class="sr-only">Nowhere &amp; Back Again</h1>
+    <main id="app-root">
+      <div id="canvas-container" aria-label="3D Game Viewport"></div>
+
+      <!-- Top HUD Bar -->
+      <header id="hud-top">
+        <div class="hud-left-stack">
+          <div id="hud-hearts" class="hud-pill" aria-label="Hearts"></div>
+          <div class="hud-meta-row">
+            <div id="hud-coins" class="hud-pill hud-coins">🪙 <span id="coin-count">0</span></div>
+            <div id="hud-location" class="hud-pill hud-loc">The Plain</div>
+          </div>
+          <div id="hud-buffs" class="hud-buffs"></div>
+        </div>
+
+        <div class="hud-right-stack">
+          <button id="btn-menu" class="hud-btn menu-btn" type="button" title="Menu (Esc / P)">☰</button>
+          <!-- Compass under menu button: letters turn with view, yellow arrow shows facing -->
+          <div id="hud-compass" class="compass-widget" title="Compass (North is top at start)">
+            <div id="compass-dial" class="compass-dial">
+              <span class="c-letter c-n">N</span>
+              <span class="c-letter c-e">E</span>
+              <span class="c-letter c-s">S</span>
+              <span class="c-letter c-w">W</span>
+            </div>
+            <div id="compass-arrow" class="compass-arrow">▲</div>
+          </div>
+          <div class="cam-turn-row">
+            <button id="btn-turn-left" class="hud-btn cam-btn" type="button" title="Turn view left (Q)">⟲</button>
+            <button id="btn-turn-right" class="hud-btn cam-btn" type="button" title="Turn view right (E)">⟳</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Kaiwan Boss Bar -->
+      <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
+        <div class="boss-bar-title">KAIWAN, PRISONER OF SATURN — <span id="boss-hp-text">480 / 480</span></div>
+        <div class="boss-bar-track"><div id="boss-bar-fill" class="boss-bar-fill"></div></div>
+      </div>
+
+      <!-- Toast Notifications -->
+      <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+      <!-- Left Thumb Touch Zone & Visual Stick -->
+      <div id="touch-left-zone" class="touch-left-zone">
+        <div id="joystick-base" class="joystick-base hidden">
+          <div id="joystick-knob" class="joystick-knob"></div>
+        </div>
+      </div>
+
+      <!-- Upright Two-Thumb Bottom & Right Action Cluster -->
+      <footer id="hud-controls" class="hud-controls">
+        <div class="utility-cluster">
+          <button id="btn-remote" class="hud-btn util-btn" type="button" title="Home Remote (H)">
+            <span class="btn-ico">📡</span>
+            <span class="btn-sub">Home</span>
+          </button>
+          <button id="btn-tonic" class="hud-btn util-btn" type="button" title="Drink Root Tonic (R)">
+            <span class="btn-ico">🧪</span>
+            <span id="tonic-badge" class="btn-sub">0</span>
+          </button>
+          <button id="btn-pack" class="hud-btn util-btn" type="button" title="Pack, Make &amp; Treasure (Tab / I / B)">
+            <span class="btn-ico">🎒</span>
+            <span id="pack-badge" class="btn-sub">Pack</span>
+          </button>
+        </div>
+
+        <div class="action-cluster">
+          <button id="btn-context" class="hud-btn context-green-btn hidden" type="button" title="Use / Pick / Climb / Chop (C)">
+            <span id="context-ico">✨</span>
+            <span id="context-label">Use</span>
+          </button>
+          <div class="primary-actions-grid">
+            <button id="btn-dig" class="hud-btn act-btn dig-btn" type="button" title="Dig (F / K / Right Click)">
+              <span class="act-ico">⛏️</span>
+              <span class="act-lbl">Dig</span>
+            </button>
+            <button id="btn-jump" class="hud-btn act-btn jump-btn" type="button" title="Jump (Space)">
+              <span class="act-ico">↑</span>
+              <span class="act-lbl">Jump</span>
+            </button>
+            <button id="btn-attack" class="hud-btn act-btn attack-btn" type="button" title="Attack (J / Left Click)">
+              <span class="act-ico">⚔️</span>
+              <span id="attack-lbl" class="act-lbl">Attack</span>
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      <!-- Modal Overlay -->
+      <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div id="modal-card" class="modal-card"></div>
+      </div>
+
+      <input id="file-load-input" type="file" accept=".json,application/json" class="hidden" />
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
