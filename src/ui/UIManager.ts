@@ -48,6 +48,7 @@ import {
   spendIngredientsAtHome
 } from '../game/SaveManager';
 import { WORLD_LABELS } from '../world/WorldRenderer';
+import { SVG_ICONS } from './SvgIcons';
 
 export class UIManager {
   private engine: GameEngine;
@@ -83,19 +84,19 @@ export class UIManager {
   refreshHud(): void {
     const save = this.engine.save;
 
-    // Hearts
+    // Vector SVG Hearts
     const heartsEl = document.getElementById('hud-hearts')!;
     let hHtml = '';
     for (let i = 1; i <= save.maxHearts; i++) {
       if (save.hearts >= i) {
-        hHtml += `<span class="heart-cell">❤️</span>`;
+        hHtml += SVG_ICONS.heartFull;
       } else if (save.hearts > i - 1) {
-        hHtml += `<span class="heart-cell heart-half">💔</span>`;
+        hHtml += SVG_ICONS.heartHalf;
       } else {
-        hHtml += `<span class="heart-cell heart-empty">🤍</span>`;
+        hHtml += SVG_ICONS.heartEmpty;
       }
     }
-    heartsEl.innerHTML = `${hHtml} <span style="font-size:0.74rem;opacity:0.85;margin-left:3px">${save.hearts}/${save.maxHearts}</span>`;
+    heartsEl.innerHTML = `${hHtml}<span class="hearts-num">${save.hearts}/${save.maxHearts}</span>`;
 
     // Coins & Location
     document.getElementById('coin-count')!.textContent = String(save.coins);
@@ -112,11 +113,11 @@ export class UIManager {
     for (const [k, rem] of Object.entries(this.engine.activeBuffs)) {
       if (rem && rem > 0) {
         const def = POWERUP_MAP.get(k as PowerUpId);
-        buffTags.push(`<span class="buff-tag">${def?.icon ?? '✨'} ${def?.name ?? k} ${Math.ceil(rem)}s</span>`);
+        buffTags.push(`<span class="buff-tag">${def?.name ?? k} · ${Math.ceil(rem)}s</span>`);
       }
     }
     if (this.engine.isRestingOnSeat) {
-      buffTags.push(`<span class="buff-tag">🛋️ Resting (${this.engine.restingLabel})</span>`);
+      buffTags.push(`<span class="buff-tag">Resting (${this.engine.restingLabel})</span>`);
     }
     buffsEl.innerHTML = buffTags.join('');
 
@@ -124,7 +125,6 @@ export class UIManager {
     const dial = document.getElementById('compass-dial')!;
     dial.style.transform = `rotate(${this.engine.viewQuarter * 90}deg)`;
     const arrow = document.getElementById('compass-arrow')!;
-    // North (-Z) is facingAngle = PI -> 0deg up on screen when viewQuarter = 0
     const screenFacingDeg =
       ((Math.PI - this.engine.facingAngle) * 180) / Math.PI + this.engine.viewQuarter * 90;
     arrow.style.transform = `rotate(${screenFacingDeg}deg)`;
@@ -143,7 +143,7 @@ export class UIManager {
     const ctx = this.engine.currentContextAction;
     if (ctx) {
       ctxBtn.classList.remove('hidden');
-      document.getElementById('context-ico')!.textContent = ctx.icon;
+      document.getElementById('context-ico')!.innerHTML = SVG_ICONS.useHand;
       document.getElementById('context-label')!.textContent = `${ctx.label} [C]`;
     } else {
       ctxBtn.classList.add('hidden');
