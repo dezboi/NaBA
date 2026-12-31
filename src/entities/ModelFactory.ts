@@ -3,9 +3,39 @@ import { CLOTHES_MAP, GEM_MAP, WEAPON_MAP } from '../data/equipment';
 import { AnimalDef, MonsterDef, MorganAppearance } from '../data/types';
 
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-const sphereGeo = new THREE.SphereGeometry(0.5, 10, 8);
-const cylGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
-const coneGeo = new THREE.ConeGeometry(0.5, 1, 8);
+const sphereGeo = new THREE.SphereGeometry(0.5, 16, 14);
+const cylGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
+const coneGeo = new THREE.ConeGeometry(0.5, 1, 10);
+const shadowGeo = new THREE.CircleGeometry(0.42, 18);
+const shadowMat = new THREE.MeshBasicMaterial({
+  color: 0x090d16,
+  transparent: true,
+  opacity: 0.32,
+  depthWrite: false
+});
+
+function part(
+  geo: THREE.BufferGeometry,
+  mat: THREE.Material,
+  scale: [number, number, number],
+  pos: [number, number, number]
+): THREE.Mesh {
+  const m = new THREE.Mesh(geo, mat);
+  m.scale.set(scale[0], scale[1], scale[2]);
+  m.position.set(pos[0], pos[1], pos[2]);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+
+function addShadowDisc(parent: THREE.Group, radiusScale = 1): THREE.Mesh {
+  const disc = new THREE.Mesh(shadowGeo, shadowMat);
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = 0.02;
+  disc.scale.setScalar(radiusScale);
+  parent.add(disc);
+  return disc;
+}
 
 export interface MorganRig {
   root: THREE.Group;
@@ -16,6 +46,7 @@ export interface MorganRig {
   rightArm: THREE.Group;
   weaponPivot: THREE.Group;
   chargeLight?: THREE.Mesh;
+  shadowDisc: THREE.Mesh;
 }
 
 export function buildMorganRig(
@@ -26,15 +57,19 @@ export function buildMorganRig(
   glowingWeapon = false
 ): MorganRig {
   const root = new THREE.Group();
+  const shadowDisc = addShadowDisc(root, 1.05);
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  const torsoWidth = app.body === 'broad' ? 0.52 : 0.42;
-  const torsoDepth = app.body === 'broad' ? 0.3 : 0.25;
+  const torsoW = app.body === 'broad' ? 0.52 : 0.44;
+  const torsoD = app.body === 'broad' ? 0.34 : 0.29;
 
-  const skinMat = new THREE.MeshLambertMaterial({ color: app.skinColor });
-  const hairMat = new THREE.MeshLambertMaterial({ color: app.hairColor });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: app.eyeColor });
+  const skinMat = new THREE.MeshStandardMaterial({ color: app.skinColor, roughness: 0.62 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: app.hairColor, roughness: 0.72 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: app.eyeColor, roughness: 0.2 });
+  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.75 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.3, metalness: 0.7 });
 
   const topCloth = app.equippedClothes.top ? CLOTHES_MAP.get(app.equippedClothes.top) : undefined;
   const botCloth = app.equippedClothes.bottom ? CLOTHES_MAP.get(app.equippedClothes.bottom) : undefined;
@@ -43,336 +78,315 @@ export function buildMorganRig(
   const glassCloth = app.equippedClothes.glasses ? CLOTHES_MAP.get(app.equippedClothes.glasses) : undefined;
   const scarfCloth = app.equippedClothes.scarf ? CLOTHES_MAP.get(app.equippedClothes.scarf) : undefined;
 
-  const topMat = new THREE.MeshLambertMaterial({ color: topCloth ? topCloth.color : app.plainTopColor });
-  const botMat = new THREE.MeshLambertMaterial({ color: botCloth ? botCloth.color : app.plainBottomColor });
-  const shoeMat = new THREE.MeshLambertMaterial({ color: shoeCloth ? shoeCloth.color : app.plainShoeColor });
+  const topMat = new THREE.MeshStandardMaterial({
+    color: topCloth ? topCloth.color : app.plainTopColor,
+    roughness: 0.68
+  });
+  const botMat = new THREE.MeshStandardMaterial({
+    color: botCloth ? botCloth.color : app.plainBottomColor,
+    roughness: 0.74
+  });
+  const shoeMat = new THREE.MeshStandardMaterial({
+    color: shoeCloth ? shoeCloth.color : app.plainShoeColor,
+    roughness: 0.58
+  });
 
-  // Legs
+  // Legs & Rounded Storybook Boots
   const leftLeg = new THREE.Group();
-  leftLeg.position.set(-0.12, 0.38, 0);
+  leftLeg.position.set(-0.13, 0.38, 0);
   const rightLeg = new THREE.Group();
-  rightLeg.position.set(0.12, 0.38, 0);
+  rightLeg.position.set(0.13, 0.38, 0);
 
   for (const leg of [leftLeg, rightLeg]) {
-    const pant = new THREE.Mesh(boxGeo, botMat);
-    pant.scale.set(0.17, 0.3, 0.18);
-    pant.position.y = -0.14;
-    const shoe = new THREE.Mesh(boxGeo, shoeMat);
-    shoe.scale.set(0.19, 0.12, 0.24);
-    shoe.position.set(0, -0.32, 0.03);
-    leg.add(pant, shoe);
+    leg.add(part(cylGeo, botMat, [0.18, 0.28, 0.18], [0, -0.13, 0]));
+    leg.add(part(sphereGeo, shoeMat, [0.22, 0.16, 0.3], [0, -0.31, 0.04]));
     bodyGroup.add(leg);
   }
 
   if (botCloth?.id === 'pink_skirt') {
-    const skirt = new THREE.Mesh(coneGeo, botMat);
-    skirt.scale.set(torsoWidth + 0.18, 0.3, torsoDepth + 0.18);
-    skirt.position.y = 0.42;
-    bodyGroup.add(skirt);
+    bodyGroup.add(part(coneGeo, botMat, [torsoW + 0.22, 0.32, torsoD + 0.22], [0, 0.44, 0]));
   }
 
-  // Torso
-  const torso = new THREE.Mesh(boxGeo, topMat);
-  torso.scale.set(torsoWidth, 0.46, torsoDepth);
-  torso.position.y = 0.62;
-  bodyGroup.add(torso);
+  // Tunic Torso + Leather Belt + Brass Buckle + Adventurer Backpack
+  bodyGroup.add(part(cylGeo, topMat, [torsoW, 0.46, torsoD], [0, 0.62, 0]));
+  bodyGroup.add(part(cylGeo, beltMat, [torsoW + 0.03, 0.09, torsoD + 0.03], [0, 0.45, 0]));
+  bodyGroup.add(part(boxGeo, goldMat, [0.11, 0.1, 0.05], [0, 0.45, torsoD * 0.5 + 0.02]));
+  // Adventurer satchel on back
+  bodyGroup.add(part(boxGeo, beltMat, [0.3, 0.32, 0.16], [0, 0.63, -(torsoD * 0.5 + 0.07)]));
+  bodyGroup.add(part(boxGeo, goldMat, [0.08, 0.08, 0.04], [0, 0.63, -(torsoD * 0.5 + 0.16)]));
 
   if (topCloth?.accentColor) {
-    const stripe = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: topCloth.accentColor }));
-    stripe.scale.set(torsoWidth + 0.02, 0.12, torsoDepth + 0.02);
-    stripe.position.y = 0.64;
-    bodyGroup.add(stripe);
+    const accMat = new THREE.MeshStandardMaterial({ color: topCloth.accentColor, roughness: 0.65 });
+    bodyGroup.add(part(cylGeo, accMat, [torsoW + 0.02, 0.12, torsoD + 0.02], [0, 0.66, 0]));
   }
 
-  // Scarf / tie
   if (scarfCloth) {
-    const sc = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: scarfCloth.color }));
-    sc.scale.set(scarfCloth.id === 'red_bow_tie' ? 0.24 : torsoWidth + 0.06, 0.1, torsoDepth + 0.06);
-    sc.position.set(0, 0.84, scarfCloth.id === 'red_bow_tie' ? 0.14 : 0);
-    bodyGroup.add(sc);
+    const scMat = new THREE.MeshStandardMaterial({ color: scarfCloth.color, roughness: 0.7 });
+    bodyGroup.add(
+      part(
+        cylGeo,
+        scMat,
+        [scarfCloth.id === 'red_bow_tie' ? 0.24 : torsoW + 0.08, 0.11, torsoD + 0.08],
+        [0, 0.85, scarfCloth.id === 'red_bow_tie' ? 0.14 : 0]
+      )
+    );
   }
 
-  // Head
-  const head = new THREE.Mesh(boxGeo, skinMat);
-  head.scale.set(0.38, 0.38, 0.36);
-  head.position.y = 1.06;
-  bodyGroup.add(head);
+  // Rounded Toy-Diorama Head + Ears + Nose + Catchlight Eyes
+  bodyGroup.add(part(sphereGeo, skinMat, [0.48, 0.46, 0.45], [0, 1.09, 0]));
+  bodyGroup.add(part(sphereGeo, skinMat, [0.11, 0.12, 0.09], [-0.24, 1.08, 0]));
+  bodyGroup.add(part(sphereGeo, skinMat, [0.11, 0.12, 0.09], [0.24, 1.08, 0]));
+  bodyGroup.add(part(sphereGeo, skinMat, [0.08, 0.07, 0.09], [0, 1.05, 0.23]));
 
-  // Eyes
-  const eyeL = new THREE.Mesh(boxGeo, eyeMat);
-  eyeL.scale.set(0.06, 0.07, 0.04);
-  eyeL.position.set(-0.09, 1.07, 0.18);
-  const eyeR = eyeL.clone();
-  eyeR.position.x = 0.09;
-  bodyGroup.add(eyeL, eyeR);
+  for (const sx of [-0.1, 0.1]) {
+    bodyGroup.add(part(sphereGeo, eyeMat, [0.08, 0.1, 0.05], [sx, 1.1, 0.21]));
+    bodyGroup.add(part(sphereGeo, whiteMat, [0.03, 0.03, 0.03], [sx + 0.015, 1.12, 0.235]));
+  }
 
   // Facial hair
   if (app.facialHair !== 'none') {
-    const fh = new THREE.Mesh(boxGeo, hairMat);
     if (app.facialHair === 'mustache') {
-      fh.scale.set(0.2, 0.05, 0.05);
-      fh.position.set(0, 0.98, 0.19);
+      bodyGroup.add(part(boxGeo, hairMat, [0.2, 0.05, 0.06], [0, 1.0, 0.22]));
     } else if (app.facialHair === 'goatee') {
-      fh.scale.set(0.14, 0.12, 0.06);
-      fh.position.set(0, 0.92, 0.19);
+      bodyGroup.add(part(coneGeo, hairMat, [0.15, 0.14, 0.1], [0, 0.92, 0.2]));
     } else if (app.facialHair === 'beard') {
-      fh.scale.set(0.39, 0.18, 0.24);
-      fh.position.set(0, 0.94, 0.1);
+      bodyGroup.add(part(sphereGeo, hairMat, [0.44, 0.24, 0.34], [0, 0.96, 0.09]));
     } else {
-      fh.scale.set(0.36, 0.11, 0.2);
-      fh.position.set(0, 0.93, 0.1);
+      bodyGroup.add(part(sphereGeo, hairMat, [0.42, 0.16, 0.3], [0, 0.96, 0.08]));
     }
-    bodyGroup.add(fh);
   }
 
-  // Hair (unless space helmet covers all)
+  // Sculpted Volumetric Hair
   if (hatCloth?.id !== 'space_helmet' && app.hairStyle !== 'shaved') {
-    const hairCap = new THREE.Mesh(boxGeo, hairMat);
-    hairCap.scale.set(0.41, 0.14, 0.39);
-    hairCap.position.set(0, 1.23, -0.01);
-    bodyGroup.add(hairCap);
-
+    bodyGroup.add(part(sphereGeo, hairMat, [0.51, 0.32, 0.48], [0, 1.2, -0.02]));
     if (app.hairStyle === 'bob' || app.hairStyle === 'braids') {
-      const sides = new THREE.Mesh(boxGeo, hairMat);
-      sides.scale.set(0.43, 0.28, 0.26);
-      sides.position.set(0, 1.08, -0.06);
-      bodyGroup.add(sides);
+      bodyGroup.add(part(sphereGeo, hairMat, [0.53, 0.34, 0.34], [0, 1.08, -0.06]));
     } else if (app.hairStyle === 'ponytail') {
-      const tail = new THREE.Mesh(boxGeo, hairMat);
-      tail.scale.set(0.14, 0.26, 0.14);
-      tail.position.set(0, 1.08, -0.24);
-      bodyGroup.add(tail);
+      bodyGroup.add(part(sphereGeo, hairMat, [0.18, 0.3, 0.2], [0, 1.08, -0.28]));
     } else if (app.hairStyle === 'bun' || app.hairStyle === 'curly') {
-      const bun = new THREE.Mesh(sphereGeo, hairMat);
-      bun.scale.set(app.hairStyle === 'curly' ? 0.52 : 0.26, 0.28, app.hairStyle === 'curly' ? 0.5 : 0.26);
-      bun.position.set(0, 1.32, app.hairStyle === 'bun' ? -0.1 : 0);
-      bodyGroup.add(bun);
+      const sc = app.hairStyle === 'curly' ? 0.56 : 0.26;
+      bodyGroup.add(part(sphereGeo, hairMat, [sc, 0.28, sc], [0, 1.35, app.hairStyle === 'bun' ? -0.12 : 0]));
     } else if (app.hairStyle === 'spiky') {
-      const spike = new THREE.Mesh(coneGeo, hairMat);
-      spike.scale.set(0.42, 0.25, 0.4);
-      spike.position.set(0, 1.36, 0);
-      bodyGroup.add(spike);
+      for (const ox of [-0.12, 0, 0.12]) {
+        bodyGroup.add(part(coneGeo, hairMat, [0.18, 0.26, 0.18], [ox, 1.38, 0]));
+      }
     }
   }
 
-  // Glasses
   if (glassCloth) {
-    const gMat = new THREE.MeshLambertMaterial({ color: glassCloth.color });
-    const gMesh = new THREE.Mesh(boxGeo, gMat);
-    gMesh.scale.set(0.34, 0.09, 0.06);
-    gMesh.position.set(0, 1.08, 0.2);
-    bodyGroup.add(gMesh);
+    const gMat = new THREE.MeshStandardMaterial({ color: glassCloth.color, metalness: 0.5, roughness: 0.2 });
+    bodyGroup.add(part(boxGeo, gMat, [0.14, 0.1, 0.05], [-0.1, 1.1, 0.23]));
+    bodyGroup.add(part(boxGeo, gMat, [0.14, 0.1, 0.05], [0.1, 1.1, 0.23]));
+    bodyGroup.add(part(boxGeo, gMat, [0.08, 0.03, 0.04], [0, 1.11, 0.23]));
   }
 
-  // Hat / Space helmet
   if (hatCloth) {
-    const hMat = new THREE.MeshLambertMaterial({ color: hatCloth.color });
+    const hMat = new THREE.MeshStandardMaterial({ color: hatCloth.color, roughness: 0.55 });
     if (hatCloth.id === 'space_helmet') {
-      const helm = new THREE.Mesh(sphereGeo, hMat);
-      helm.scale.set(0.56, 0.56, 0.56);
-      helm.position.set(0, 1.08, 0);
-      const visor = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
-      visor.scale.set(0.36, 0.24, 0.14);
-      visor.position.set(0, 1.08, 0.22);
-      bodyGroup.add(helm, visor);
+      const helmMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.2 });
+      bodyGroup.add(part(sphereGeo, helmMat, [0.6, 0.58, 0.6], [0, 1.1, 0]));
+      const visorMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.1, metalness: 0.7 });
+      bodyGroup.add(part(sphereGeo, visorMat, [0.44, 0.32, 0.24], [0, 1.1, 0.22]));
     } else if (hatCloth.id === 'top_hat') {
-      const brim = new THREE.Mesh(cylGeo, hMat);
-      brim.scale.set(0.56, 0.05, 0.56);
-      brim.position.set(0, 1.26, 0);
-      const top = new THREE.Mesh(cylGeo, hMat);
-      top.scale.set(0.38, 0.34, 0.38);
-      top.position.set(0, 1.44, 0);
-      bodyGroup.add(brim, top);
+      bodyGroup.add(part(cylGeo, hMat, [0.62, 0.06, 0.62], [0, 1.28, 0]));
+      bodyGroup.add(part(cylGeo, hMat, [0.42, 0.36, 0.42], [0, 1.47, 0]));
     } else if (hatCloth.id === 'cowboy_hat') {
-      const brim = new THREE.Mesh(cylGeo, hMat);
-      brim.scale.set(0.68, 0.05, 0.62);
-      brim.position.set(0, 1.26, 0);
-      const crown = new THREE.Mesh(boxGeo, hMat);
-      crown.scale.set(0.36, 0.2, 0.36);
-      crown.position.set(0, 1.36, 0);
-      bodyGroup.add(brim, crown);
+      bodyGroup.add(part(cylGeo, hMat, [0.74, 0.06, 0.66], [0, 1.28, 0]));
+      bodyGroup.add(part(sphereGeo, hMat, [0.44, 0.26, 0.44], [0, 1.38, 0]));
     } else {
-      const cap = new THREE.Mesh(sphereGeo, hMat);
-      cap.scale.set(0.46, 0.26, 0.46);
-      cap.position.set(0, 1.27, 0);
-      bodyGroup.add(cap);
+      bodyGroup.add(part(sphereGeo, hMat, [0.52, 0.28, 0.52], [0, 1.28, 0]));
     }
   }
 
-  // Arms & Weapon Pivot
+  // Articulated Arms & Hands
   const leftArm = new THREE.Group();
-  leftArm.position.set(-(torsoWidth * 0.5 + 0.09), 0.78, 0);
+  leftArm.position.set(-(torsoW * 0.5 + 0.1), 0.78, 0);
   const rightArm = new THREE.Group();
-  rightArm.position.set(torsoWidth * 0.5 + 0.09, 0.78, 0);
+  rightArm.position.set(torsoW * 0.5 + 0.1, 0.78, 0);
 
   for (const arm of [leftArm, rightArm]) {
-    const sleeve = new THREE.Mesh(boxGeo, topMat);
-    sleeve.scale.set(0.14, 0.22, 0.14);
-    sleeve.position.y = -0.1;
-    const hand = new THREE.Mesh(boxGeo, skinMat);
-    hand.scale.set(0.13, 0.13, 0.13);
-    hand.position.y = -0.25;
-    arm.add(sleeve, hand);
+    arm.add(part(cylGeo, topMat, [0.15, 0.22, 0.15], [0, -0.1, 0]));
+    arm.add(part(sphereGeo, skinMat, [0.15, 0.15, 0.15], [0, -0.25, 0]));
     bodyGroup.add(arm);
   }
 
   const weaponPivot = new THREE.Group();
-  weaponPivot.position.set(0, -0.26, 0.08);
+  weaponPivot.position.set(0, -0.25, 0.08);
   rightArm.add(weaponPivot);
 
   let chargeLight: THREE.Mesh | undefined;
   const wDef = WEAPON_MAP.get(weaponId);
   if (wDef && !ironFists) {
-    const handle = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: wDef.color }));
+    const hiltMat = new THREE.MeshStandardMaterial({ color: wDef.color, roughness: 0.45, metalness: 0.35 });
     if (wDef.isRanged) {
-      handle.scale.set(0.14, 0.18, 0.52);
-      handle.position.set(0, 0.02, 0.22);
+      // Sculpted Blaster / Cannon / Storm Staff
+      weaponPivot.add(part(boxGeo, hiltMat, [0.14, 0.2, 0.36], [0, 0.02, 0.16]));
+      weaponPivot.add(part(cylGeo, hiltMat, [0.18, 0.32, 0.18], [0, 0.05, 0.42]));
+      weaponPivot.children[weaponPivot.children.length - 1].rotation.x = Math.PI / 2;
       const muzzle = new THREE.Mesh(
-        cylGeo,
+        sphereGeo,
         new THREE.MeshBasicMaterial({ color: wDef.bladeColor ?? '#38bdf8' })
       );
-      muzzle.rotation.x = Math.PI / 2;
-      muzzle.scale.set(0.16, 0.14, 0.16);
-      muzzle.position.set(0, 0.04, 0.5);
+      muzzle.scale.set(0.18, 0.18, 0.18);
+      muzzle.position.set(0, 0.05, 0.58);
       chargeLight = muzzle;
-      weaponPivot.add(handle, muzzle);
+      weaponPivot.add(muzzle);
     } else {
-      handle.scale.set(0.08, 0.08, 0.26);
-      handle.position.set(0, 0, 0.08);
-      const bladeLen = Math.min(1.35, 0.45 + wDef.reach * 0.26);
+      const bladeLen = Math.min(1.4, 0.52 + wDef.reach * 0.28);
       const bladeMat = glowingWeapon
-        ? new THREE.MeshBasicMaterial({ color: 0xf97316 })
-        : new THREE.MeshLambertMaterial({ color: wDef.bladeColor ?? wDef.color });
-      const blade = new THREE.Mesh(boxGeo, bladeMat);
+        ? new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.9, roughness: 0.2 })
+        : new THREE.MeshStandardMaterial({
+            color: wDef.bladeColor ?? wDef.color,
+            roughness: 0.25,
+            metalness: 0.65
+          });
+
+      // Grip + Pommel + Crossguard
+      weaponPivot.add(part(cylGeo, beltMat, [0.08, 0.24, 0.08], [0, 0, 0.06]));
+      weaponPivot.children[weaponPivot.children.length - 1].rotation.x = Math.PI / 2;
+      weaponPivot.add(part(sphereGeo, goldMat, [0.11, 0.11, 0.11], [0, 0, -0.06]));
+      weaponPivot.add(part(boxGeo, goldMat, [0.26, 0.08, 0.08], [0, 0, 0.18]));
+
       if (wDef.isAxe || wDef.id === 'stone_hammer' || wDef.id === 'stop_sign') {
-        blade.scale.set(0.08, 0.34, 0.34);
-        blade.position.set(0, 0.08, 0.22 + bladeLen * 0.55);
-        const shaft = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0x78350f }));
-        shaft.scale.set(0.07, 0.07, bladeLen * 0.7);
-        shaft.position.set(0, 0, 0.15 + bladeLen * 0.3);
+        const shaft = part(cylGeo, beltMat, [0.08, bladeLen * 0.85, 0.08], [0, 0, 0.18 + bladeLen * 0.4]);
+        shaft.rotation.x = Math.PI / 2;
         weaponPivot.add(shaft);
+        if (wDef.id === 'stop_sign') {
+          const signHead = part(cylGeo, new THREE.MeshStandardMaterial({ color: 0xdc2626 }), [0.42, 0.06, 0.42], [0, 0.08, 0.2 + bladeLen * 0.78]);
+          signHead.rotation.z = Math.PI / 2;
+          weaponPivot.add(signHead);
+        } else {
+          weaponPivot.add(part(boxGeo, bladeMat, [0.1, 0.4, 0.32], [0, 0.1, 0.2 + bladeLen * 0.72]));
+        }
       } else {
-        blade.scale.set(0.09, 0.06, bladeLen);
-        blade.position.set(0, 0, 0.18 + bladeLen * 0.5);
+        weaponPivot.add(part(boxGeo, bladeMat, [0.11, 0.05, bladeLen], [0, 0, 0.2 + bladeLen * 0.5]));
       }
-      weaponPivot.add(handle, blade);
     }
 
-    // Visible socketed weapon gem! ("A gem works in any weapon, and shows on the one in your hand.")
+    // Visible glowing socketed gem in weapon crossguard
     if (gemId) {
       const gDef = GEM_MAP.get(gemId);
       if (gDef) {
         const gemMesh = new THREE.Mesh(
           new THREE.OctahedronGeometry(0.09, 0),
-          new THREE.MeshBasicMaterial({ color: gDef.color })
+          new THREE.MeshStandardMaterial({
+            color: gDef.color,
+            emissive: gDef.color,
+            emissiveIntensity: 0.9,
+            roughness: 0.1
+          })
         );
-        gemMesh.position.set(0, 0.11, 0.24);
+        gemMesh.position.set(0, 0.09, 0.19);
         weaponPivot.add(gemMesh);
       }
     }
   }
 
-  return { root, bodyGroup, leftLeg, rightLeg, leftArm, rightArm, weaponPivot, chargeLight };
+  return { root, bodyGroup, leftLeg, rightLeg, leftArm, rightArm, weaponPivot, chargeLight, shadowDisc };
 }
 
 export function buildMonsterMesh(def: MonsterDef): THREE.Group {
   const g = new THREE.Group();
   const s = def.scale ?? 1;
-  const mainMat = new THREE.MeshLambertMaterial({ color: def.color });
-  const accMat = new THREE.MeshLambertMaterial({ color: def.accentColor });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: def.isFire ? 0xfef08a : 0xef4444 });
+  addShadowDisc(g, 0.95);
+
+  const mainMat = new THREE.MeshStandardMaterial({
+    color: def.color,
+    roughness: def.style === 'hopper' ? 0.16 : 0.58,
+    metalness: def.id.includes('robot') || def.id === 'drone' ? 0.55 : 0.08,
+    transparent: def.style === 'hopper',
+    opacity: def.style === 'hopper' ? 0.88 : 1
+  });
+  const accMat = new THREE.MeshStandardMaterial({ color: def.accentColor, roughness: 0.48 });
+  const eyeColor = def.isFire ? 0xfef08a : 0xef4444;
+  const eyeMat = new THREE.MeshBasicMaterial({ color: eyeColor });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
 
   if (def.style === 'security_robot') {
-    const tracks = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0x334155 }));
-    tracks.scale.set(0.85, 0.26, 0.95);
-    tracks.position.y = 0.13;
-    const chassis = new THREE.Mesh(cylGeo, mainMat);
-    chassis.scale.set(0.75, 0.65, 0.75);
-    chassis.position.y = 0.56;
-    const dome = new THREE.Mesh(sphereGeo, accMat);
-    dome.scale.set(0.72, 0.55, 0.72);
-    dome.position.y = 0.92;
-    const visor = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0xef4444 }));
-    visor.scale.set(0.48, 0.12, 0.14);
-    visor.position.set(0, 0.92, 0.34);
-    const lamp = new THREE.Mesh(sphereGeo, new THREE.MeshBasicMaterial({ color: 0xf97316 }));
-    lamp.scale.set(0.22, 0.22, 0.22);
-    lamp.position.set(0, 1.24, 0);
-    g.add(tracks, chassis, dome, visor, lamp);
+    const trackMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+    g.add(part(boxGeo, trackMat, [0.24, 0.28, 0.98], [-0.34, 0.14, 0]));
+    g.add(part(boxGeo, trackMat, [0.24, 0.28, 0.98], [0.34, 0.14, 0]));
+    g.add(part(cylGeo, mainMat, [0.76, 0.62, 0.76], [0, 0.55, 0]));
+    g.add(part(sphereGeo, accMat, [0.74, 0.56, 0.74], [0, 0.9, 0]));
+    g.add(
+      part(
+        boxGeo,
+        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.95 }),
+        [0.5, 0.13, 0.14],
+        [0, 0.92, 0.34]
+      )
+    );
+    g.add(
+      part(
+        sphereGeo,
+        new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 0.9 }),
+        [0.2, 0.2, 0.2],
+        [0, 1.24, 0]
+      )
+    );
   } else if (def.style === 'hopper') {
-    const blob = new THREE.Mesh(sphereGeo, mainMat);
-    blob.scale.set(0.82, 0.68, 0.82);
-    blob.position.y = 0.34;
-    const crest = new THREE.Mesh(coneGeo, accMat);
-    crest.scale.set(0.32, 0.35, 0.32);
-    crest.position.y = 0.72;
-    const e1 = new THREE.Mesh(boxGeo, eyeMat);
-    e1.scale.set(0.09, 0.09, 0.06);
-    e1.position.set(-0.14, 0.38, 0.38);
-    const e2 = e1.clone();
-    e2.position.x = 0.14;
-    g.add(blob, crest, e1, e2);
+    // Glossy translucent Slime dome + inner core + worried eyes
+    g.add(part(sphereGeo, mainMat, [0.88, 0.72, 0.88], [0, 0.35, 0]));
+    g.add(part(sphereGeo, accMat, [0.4, 0.34, 0.4], [0, 0.32, -0.04]));
+    if (def.id === 'frost_slime') {
+      for (const ox of [-0.18, 0, 0.18]) {
+        g.add(part(coneGeo, accMat, [0.16, 0.34, 0.16], [ox, 0.78, 0]));
+      }
+    }
+    for (const sx of [-0.15, 0.15]) {
+      g.add(part(sphereGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), [0.14, 0.14, 0.08], [sx, 0.42, 0.4]));
+      g.add(part(sphereGeo, pupilMat, [0.07, 0.07, 0.06], [sx, 0.42, 0.43]));
+    }
   } else if (def.style === 'flier') {
-    const body = new THREE.Mesh(sphereGeo, mainMat);
-    body.scale.set(0.55, 0.45, 0.65);
-    body.position.y = 0.85;
-    const wingL = new THREE.Mesh(boxGeo, accMat);
-    wingL.scale.set(0.52, 0.06, 0.28);
-    wingL.position.set(-0.42, 0.92, 0);
-    const wingR = wingL.clone();
-    wingR.position.x = 0.42;
-    const e1 = new THREE.Mesh(boxGeo, eyeMat);
-    e1.scale.set(0.08, 0.08, 0.06);
-    e1.position.set(-0.1, 0.88, 0.31);
-    const e2 = e1.clone();
-    e2.position.x = 0.1;
-    g.add(body, wingL, wingR, e1, e2);
+    g.add(part(sphereGeo, mainMat, [0.54, 0.46, 0.68], [0, 0.88, 0]));
+    if (def.id === 'wasp' || def.id === 'zap_fly') {
+      g.add(part(cylGeo, accMat, [0.48, 0.14, 0.48], [0, 0.88, -0.08]));
+      g.children[g.children.length - 1].rotation.x = Math.PI / 2;
+    }
+    const wingMat = new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.72,
+      roughness: 0.2
+    });
+    g.add(part(boxGeo, wingMat, [0.58, 0.04, 0.28], [-0.44, 0.98, 0]));
+    g.add(part(boxGeo, wingMat, [0.58, 0.04, 0.28], [0.44, 0.98, 0]));
+    g.add(part(sphereGeo, eyeMat, [0.1, 0.1, 0.08], [-0.11, 0.9, 0.32]));
+    g.add(part(sphereGeo, eyeMat, [0.1, 0.1, 0.08], [0.11, 0.9, 0.32]));
   } else if (def.style === 'charger' || def.id === 'great_boar') {
-    const body = new THREE.Mesh(boxGeo, mainMat);
-    body.scale.set(0.75, 0.52, 0.95);
-    body.position.y = 0.38;
-    const horn = new THREE.Mesh(coneGeo, accMat);
-    horn.rotation.x = Math.PI / 2;
-    horn.scale.set(0.32, 0.45, 0.32);
-    horn.position.set(0, 0.48, 0.58);
-    const e1 = new THREE.Mesh(boxGeo, eyeMat);
-    e1.scale.set(0.1, 0.1, 0.06);
-    e1.position.set(-0.2, 0.5, 0.47);
-    const e2 = e1.clone();
-    e2.position.x = 0.2;
-    g.add(body, horn, e1, e2);
+    // Domed carapace / body + legs + horn/tusks
+    g.add(part(sphereGeo, mainMat, [0.84, 0.62, 1.02], [0, 0.4, 0]));
+    for (const lx of [-0.42, 0.42]) {
+      for (const lz of [-0.26, 0.24]) {
+        g.add(part(cylGeo, accMat, [0.12, 0.26, 0.12], [lx, 0.14, lz]));
+      }
+    }
+    const horn = part(coneGeo, accMat, [0.24, 0.52, 0.24], [0, 0.52, 0.56]);
+    horn.rotation.x = Math.PI * 0.38;
+    g.add(horn);
+    g.add(part(sphereGeo, eyeMat, [0.11, 0.11, 0.08], [-0.2, 0.48, 0.46]));
+    g.add(part(sphereGeo, eyeMat, [0.11, 0.11, 0.08], [0.2, 0.48, 0.46]));
   } else if (def.style === 'heavy' || def.style === 'tough_wild') {
-    const torso = new THREE.Mesh(boxGeo, mainMat);
-    torso.scale.set(0.85, 0.95, 0.72);
-    torso.position.y = 0.62;
-    const crown = new THREE.Mesh(coneGeo, accMat);
-    crown.scale.set(0.7, 0.42, 0.7);
-    crown.position.y = 1.24;
-    const fistL = new THREE.Mesh(boxGeo, accMat);
-    fistL.scale.set(0.28, 0.34, 0.32);
-    fistL.position.set(-0.56, 0.55, 0.18);
-    const fistR = fistL.clone();
-    fistR.position.x = 0.56;
-    const e1 = new THREE.Mesh(boxGeo, eyeMat);
-    e1.scale.set(0.12, 0.1, 0.08);
-    e1.position.set(-0.18, 0.85, 0.36);
-    const e2 = e1.clone();
-    e2.position.x = 0.18;
-    g.add(torso, crown, fistL, fistR, e1, e2);
+    g.add(part(sphereGeo, mainMat, [0.94, 1.05, 0.84], [0, 0.66, 0]));
+    g.add(part(coneGeo, accMat, [0.64, 0.42, 0.64], [0, 1.28, 0]));
+    g.add(part(sphereGeo, accMat, [0.34, 0.36, 0.36], [-0.58, 0.58, 0.18]));
+    g.add(part(sphereGeo, accMat, [0.34, 0.36, 0.36], [0.58, 0.58, 0.18]));
+    g.add(part(sphereGeo, eyeMat, [0.13, 0.11, 0.08], [-0.18, 0.86, 0.38]));
+    g.add(part(sphereGeo, eyeMat, [0.13, 0.11, 0.08], [0.18, 0.86, 0.38]));
   } else {
-    // Lurker
-    const base = new THREE.Mesh(coneGeo, mainMat);
-    base.scale.set(0.85, 0.88, 0.85);
-    base.position.y = 0.44;
-    const top = new THREE.Mesh(sphereGeo, accMat);
-    top.scale.set(0.38, 0.38, 0.38);
-    top.position.y = 0.88;
-    const e1 = new THREE.Mesh(boxGeo, eyeMat);
-    e1.scale.set(0.09, 0.09, 0.06);
-    e1.position.set(-0.13, 0.48, 0.32);
-    const e2 = e1.clone();
-    e2.position.x = 0.13;
-    g.add(base, top, e1, e2);
+    // Lurker (Bramble / Conehead / Gnome / Cactling / Stapler)
+    if (def.id === 'bramble') {
+      g.add(part(sphereGeo, mainMat, [0.92, 0.78, 0.92], [0, 0.38, 0]));
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI * 2) / 6;
+        g.add(part(coneGeo, accMat, [0.16, 0.28, 0.16], [Math.cos(a) * 0.38, 0.62, Math.sin(a) * 0.38]));
+      }
+    } else {
+      g.add(part(coneGeo, mainMat, [0.84, 0.92, 0.84], [0, 0.46, 0]));
+      g.add(part(sphereGeo, accMat, [0.34, 0.34, 0.34], [0, 0.92, 0]));
+    }
+    g.add(part(sphereGeo, eyeMat, [0.11, 0.11, 0.08], [-0.14, 0.48, 0.36]));
+    g.add(part(sphereGeo, eyeMat, [0.11, 0.11, 0.08], [0.14, 0.48, 0.36]));
   }
 
   g.scale.setScalar(s);
@@ -381,100 +395,70 @@ export function buildMonsterMesh(def: MonsterDef): THREE.Group {
 
 export function buildKaiwanMesh(): { root: THREE.Group; ring: THREE.Mesh; chains: THREE.Group } {
   const root = new THREE.Group();
-  const robeMat = new THREE.MeshLambertMaterial({ color: 0x6b21a8 });
-  const goldMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+  addShadowDisc(root, 2.6);
+
+  const robeMat = new THREE.MeshStandardMaterial({ color: 0x581c87, roughness: 0.65 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x3b0764, roughness: 0.55 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.78 });
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
 
-  const robe = new THREE.Mesh(coneGeo, robeMat);
-  robe.scale.set(1.8, 2.8, 1.6);
-  robe.position.y = 1.4;
+  root.add(part(coneGeo, robeMat, [1.9, 2.85, 1.7], [0, 1.42, 0]));
+  root.add(part(cylGeo, trimMat, [1.3, 1.25, 0.95], [0, 2.42, 0]));
+  root.add(part(sphereGeo, goldMat, [0.68, 0.52, 0.68], [-0.84, 2.88, 0]));
+  root.add(part(sphereGeo, goldMat, [0.68, 0.52, 0.68], [0.84, 2.88, 0]));
+  root.add(part(sphereGeo, trimMat, [0.76, 0.76, 0.74], [0, 3.38, 0]));
+  root.add(part(sphereGeo, eyeMat, [0.16, 0.1, 0.08], [-0.16, 3.4, 0.35]));
+  root.add(part(sphereGeo, eyeMat, [0.16, 0.1, 0.08], [0.16, 3.4, 0.35]));
 
-  const torso = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0x581c87 }));
-  torso.scale.set(1.3, 1.2, 0.9);
-  torso.position.y = 2.4;
-
-  const shL = new THREE.Mesh(sphereGeo, goldMat);
-  shL.scale.set(0.65, 0.5, 0.65);
-  shL.position.set(-0.82, 2.85, 0);
-  const shR = shL.clone();
-  shR.position.x = 0.82;
-
-  const head = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0x3b0764 }));
-  head.scale.set(0.7, 0.72, 0.68);
-  head.position.y = 3.35;
-
-  const eL = new THREE.Mesh(boxGeo, eyeMat);
-  eL.scale.set(0.16, 0.1, 0.08);
-  eL.position.set(-0.16, 3.38, 0.35);
-  const eR = eL.clone();
-  eR.position.x = 0.16;
-
-  // Spiked gold crown
-  const crown = new THREE.Mesh(cylGeo, goldMat);
-  crown.scale.set(0.78, 0.32, 0.78);
-  crown.position.y = 3.85;
-  for (let i = 0; i < 5; i++) {
-    const sp = new THREE.Mesh(coneGeo, goldMat);
-    sp.scale.set(0.18, 0.36, 0.18);
-    const a = (i * Math.PI * 2) / 5;
-    sp.position.set(Math.cos(a) * 0.3, 4.12, Math.sin(a) * 0.3);
-    root.add(sp);
+  root.add(part(cylGeo, goldMat, [0.8, 0.3, 0.8], [0, 3.86, 0]));
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI * 2) / 6;
+    root.add(part(coneGeo, goldMat, [0.18, 0.38, 0.18], [Math.cos(a) * 0.32, 4.14, Math.sin(a) * 0.32]));
   }
 
-  // Orbiting Saturn ring around Kaiwan
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(1.75, 0.09, 8, 28),
-    new THREE.MeshBasicMaterial({ color: 0xfde047 })
+    new THREE.TorusGeometry(1.85, 0.09, 12, 36),
+    new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xd97706, emissiveIntensity: 0.65, roughness: 0.2 })
   );
   ring.rotation.x = Math.PI * 0.42;
   ring.position.y = 2.1;
 
-  // Chains while dormant
   const chains = new THREE.Group();
+  const chainMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4, metalness: 0.7 });
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2 + Math.PI / 4;
-    const ch = new THREE.Mesh(cylGeo, new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
-    ch.scale.set(0.12, 3.2, 0.12);
-    ch.position.set(Math.cos(a) * 1.4, 1.2, Math.sin(a) * 1.4);
+    const ch = part(cylGeo, chainMat, [0.12, 3.2, 0.12], [Math.cos(a) * 1.4, 1.2, Math.sin(a) * 1.4]);
     ch.rotation.z = Math.cos(a) * 0.55;
     ch.rotation.x = -Math.sin(a) * 0.55;
     chains.add(ch);
   }
 
-  root.add(robe, torso, shL, shR, head, eL, eR, crown, ring, chains);
+  root.add(ring, chains);
   return { root, ring, chains };
 }
 
 export function buildAnimalMesh(def: AnimalDef): THREE.Group {
   const g = new THREE.Group();
-  const s = def.scale ?? 0.85;
-  const mat = new THREE.MeshLambertMaterial({ color: def.color });
-  const acc = new THREE.MeshLambertMaterial({ color: def.accentColor });
+  const s = def.scale ?? 0.88;
+  addShadowDisc(g, 0.62);
+
+  const mat = new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.68 });
+  const acc = new THREE.MeshStandardMaterial({ color: def.accentColor, roughness: 0.62 });
+  const eye = new THREE.MeshBasicMaterial({ color: 0x0f172a });
 
   if (def.behavior === 'fly' || def.behavior === 'float') {
-    const body = new THREE.Mesh(sphereGeo, mat);
-    body.scale.set(0.42, 0.36, 0.48);
-    body.position.y = 0.65;
-    const wL = new THREE.Mesh(boxGeo, acc);
-    wL.scale.set(0.38, 0.05, 0.24);
-    wL.position.set(-0.28, 0.68, 0);
-    const wR = wL.clone();
-    wR.position.x = 0.28;
-    g.add(body, wL, wR);
+    g.add(part(sphereGeo, mat, [0.42, 0.36, 0.5], [0, 0.68, 0]));
+    g.add(part(boxGeo, acc, [0.42, 0.05, 0.24], [-0.3, 0.72, 0]));
+    g.add(part(boxGeo, acc, [0.42, 0.05, 0.24], [0.3, 0.72, 0]));
   } else {
-    const body = new THREE.Mesh(boxGeo, mat);
-    body.scale.set(0.42, 0.32, 0.58);
-    body.position.y = 0.24;
-    const head = new THREE.Mesh(boxGeo, mat);
-    head.scale.set(0.3, 0.28, 0.28);
-    head.position.set(0, 0.38, 0.26);
-    const ear = new THREE.Mesh(boxGeo, acc);
-    ear.scale.set(0.24, 0.16, 0.1);
-    ear.position.set(0, 0.54, 0.24);
-    const tail = new THREE.Mesh(sphereGeo, acc);
-    tail.scale.set(0.18, 0.18, 0.18);
-    tail.position.set(0, 0.28, -0.32);
-    g.add(body, head, ear, tail);
+    g.add(part(sphereGeo, mat, [0.44, 0.36, 0.62], [0, 0.25, 0]));
+    g.add(part(sphereGeo, mat, [0.34, 0.32, 0.34], [0, 0.42, 0.26]));
+    const earH = def.id.includes('rabbit') || def.id.includes('hare') ? 0.32 : 0.16;
+    g.add(part(sphereGeo, acc, [0.1, earH, 0.09], [-0.09, 0.58, 0.24]));
+    g.add(part(sphereGeo, acc, [0.1, earH, 0.09], [0.09, 0.58, 0.24]));
+    g.add(part(sphereGeo, acc, [0.18, 0.18, 0.18], [0, 0.3, -0.32]));
+    g.add(part(sphereGeo, eye, [0.05, 0.05, 0.05], [-0.09, 0.44, 0.4]));
+    g.add(part(sphereGeo, eye, [0.05, 0.05, 0.05], [0.09, 0.44, 0.4]));
   }
 
   g.scale.setScalar(s);

@@ -13,6 +13,7 @@ import {
   WorldKind
 } from '../data/types';
 import { sfx } from '../engine/AudioFX';
+import { VFXManager } from '../engine/VFXManager';
 import {
   buildAnimalMesh,
   buildKaiwanMesh,
@@ -166,6 +167,8 @@ export class GameEngine {
   readonly camera: THREE.OrthographicCamera;
   readonly renderer: THREE.WebGLRenderer;
   readonly worldRenderer = new WorldRenderer();
+  readonly vfx = new VFXManager();
+  private sunLight!: THREE.DirectionalLight;
   private callbacks: EngineUICallbacks;
 
   save: SaveGameData;
@@ -174,7 +177,7 @@ export class GameEngine {
   // Camera & View (0 = North at top, 1 = East, 2 = South, 3 = West)
   viewQuarter = 0;
   private currentCamAngle = Math.PI / 4;
-  private baseFrustum = 11.5;
+  private baseFrustum = 7.6;
 
   // Morgan state
   morgan!: MorganRig;
@@ -283,6 +286,11 @@ export class GameEngine {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
 
     const aspect = container.clientWidth / Math.max(1, container.clientHeight);
@@ -295,15 +303,32 @@ export class GameEngine {
       220
     );
 
-    // Lighting
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x475569, 0.92);
+    // 3-Point Toy-Diorama Storybook Lighting + Soft Shadows
+    const hemi = new THREE.HemisphereLight(0xfff9eb, 0x3b4d66, 0.86);
     this.scene.add(hemi);
-    const dir = new THREE.DirectionalLight(0xfffbeb, 0.88);
-    dir.position.set(18, 34, 14);
-    this.scene.add(dir);
+
+    this.sunLight = new THREE.DirectionalLight(0xfff1d0, 1.52);
+    this.sunLight.position.set(16, 28, 14);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.camera.left = -14;
+    this.sunLight.shadow.camera.right = 14;
+    this.sunLight.shadow.camera.top = 14;
+    this.sunLight.shadow.camera.bottom = -14;
+    this.sunLight.shadow.camera.near = 2;
+    this.sunLight.shadow.camera.far = 75;
+    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.024;
+    this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
+
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.46);
+    rimLight.position.set(-18, 16, -16);
+    this.scene.add(rimLight);
 
     this.scene.add(this.worldRenderer.root);
     this.scene.add(this.entityGroup);
+    this.scene.add(this.vfx.root);
 
     // Pointer arrow around Morgan (for Dropped Bag, Treasure Finder, or Treasure Scan)
     this.pointerArrow = new THREE.Mesh(
@@ -419,8 +444,12 @@ export class GameEngine {
     }
 
     const kind = this.getActiveWorldKind();
-    this.scene.background = new THREE.Color(WORLD_SKY_COLORS[kind]);
+    const skyCol = WORLD_SKY_COLORS[kind];
+    this.scene.background = new THREE.Color(skyCol);
+    this.scene.fog = new THREE.FogExp2(skyCol, 0.0085);
     this.worldRenderer.setupBackdrop(kind);
+    this.vfx.clear();
+    this.vfx.setupAmbientParticles(kind);
     this.refreshChunks();
     this.vy = 0;
     this.onGround = true;
@@ -773,6 +802,8 @@ export class GameEngine {
     this.updateProjectilesAndRings(clampedDt);
     this.updateGroundDrops(clampedDt);
     this.updatePointerArrow();
+    this.worldRenderer.updateAnimations(this.save.playTimeSec);
+    this.vfx.update(clampedDt, this.px, this.py, this.pz);
     this.updateCamera(clampedDt);
 
     this.renderer.render(this.scene, this.camera);
@@ -1466,6 +1497,7 @@ export class GameEngine {
     this.digCooldown = 0.28;
     this.swingAnim = 1;
     sfx.dig();
+    this.vfx.spawnBurst(ft.tx, (ft.step + 1) * STEP_HEIGHT + 0.12, ft.tz, 0x8b623f, 7, 2.2);
 
     const key = `${ft.tx},${ft.tz}`;
     if (this.digTargetKey !== key) {
@@ -1721,13 +1753,17 @@ export class GameEngine {
       if (!axe) return;
       this.swingAnim = 1;
       sfx.dig();
+      const y = (prop.step + 1) * STEP_HEIGHT;
+      this.vfx.spawnSlashArc(this.px, this.py, this.pz, this.facingAngle, 1.45, '#fef08a', false);
+      this.vfx.spawnBurst(prop.tx, y + 0.55, prop.tz, 0xa16207, 6, 2.3);
       const needed = axe.treeChops ?? 5;
       this.chopProgress[prop.key] = (this.chopProgress[prop.key] ?? 0) + 1;
       if (this.chopProgress[prop.key] >= needed) {
         delete this.chopProgress[prop.key];
         diff.felledTrees[prop.key] = this.save.playTimeSec;
+        this.vfx.spawnBurst(prop.tx, y + 1.0, prop.tz, 0x4ade80, 12, 3.0);
         const woodCount = 3 + Math.floor(Math.random() * 3); // 3 to 5 pieces of wood
-        this.spawnDrop('resource', 'wood', woodCount, prop.tx, (prop.step + 1) * STEP_HEIGHT, prop.tz);
+        this.spawnDrop('resource', 'wood', woodCount, prop.tx, y, prop.tz);
         this.worldRenderer.rebuildChunkAt(this.worldGen, prop.tx, prop.tz, diff, this.save.playTimeSec, false);
       }
       return;
@@ -1742,14 +1778,16 @@ export class GameEngine {
       const needed = instant ? 1 : 4;
       this.swingAnim = 1;
       sfx.dig();
+      const y = (prop.step + 1) * STEP_HEIGHT;
+      const isCrystal = prop.kind === 'crystal_node' || prop.subKind === 'obsidian_shard';
+      this.vfx.spawnBurst(prop.tx, y + 0.4, prop.tz, isCrystal ? 0x38bdf8 : 0x9ca3af, 7, 2.5);
       this.rockProgress[prop.key] = (this.rockProgress[prop.key] ?? 0) + 1;
       if (this.rockProgress[prop.key] >= needed) {
         delete this.rockProgress[prop.key];
         diff.brokenRocks.push(prop.key);
+        this.vfx.spawnBurst(prop.tx, y + 0.5, prop.tz, isCrystal ? 0xe879f9 : 0xd6d3d1, 12, 3.2);
         const pool = this.getWorldResourcePool(this.getActiveWorldKind());
-        const y = (prop.step + 1) * STEP_HEIGHT;
         this.spawnDrop('resource', pool.ore, 2 + Math.floor(Math.random() * 2), prop.tx, y, prop.tz);
-        const isCrystal = prop.kind === 'crystal_node' || prop.subKind === 'obsidian_shard';
         if (Math.random() < (isCrystal ? 0.55 : 0.2)) {
           this.spawnDrop('resource', pool.gem, 1, prop.tx, y, prop.tz);
         }
@@ -1781,6 +1819,7 @@ export class GameEngine {
         if (diff.openedChests.includes(prop.key)) return;
         diff.openedChests.push(prop.key);
         sfx.chime();
+        this.vfx.spawnBurst(prop.tx, y + 0.55, prop.tz, 0xfacc15, 12, 2.8);
         const pool = this.getWorldResourcePool(wk);
         this.spawnDrop('treasure', this.pickWorldTreasure(pool.worldReq), 1, prop.tx, y, prop.tz);
         this.spawnDrop('resource', pool.ore, 1 + Math.floor(Math.random() * 3), prop.tx, y, prop.tz);
@@ -2333,6 +2372,8 @@ export class GameEngine {
     if (ability === 'open_palm') knock *= 2.4;
     const spinAllAround = ability === 'spin_strike' && this.holdingAttack;
     const halfArcRad = spinAllAround ? Math.PI : ((wDef.arcDeg * 0.5 + 18) * Math.PI) / 180;
+    const slashCol = appliesBurn ? '#fb923c' : appliesSlow ? '#7dd3fc' : wDef.bladeColor ?? '#fef08a';
+    this.vfx.spawnSlashArc(this.px, this.py, this.pz, this.facingAngle, reach, slashCol, spinAllAround);
 
     let hitAny = false;
     for (const m of [...this.monsters]) {
@@ -2485,6 +2526,8 @@ export class GameEngine {
     sfx.hit();
     m.hp -= dmg;
     m.hitAggro = true;
+    this.vfx.spawnBurst(m.x, m.y + 0.5, m.z, burn ? 0xf97316 : slow ? 0x7dd3fc : 0xfef08a, 6, 2.4);
+    this.vfx.spawnFloatingNumber(m.x, m.y, m.z, `-${Number(dmg.toFixed(1))}`, burn ? '#fb923c' : '#fef08a');
 
     const dx = m.x - this.px;
     const dz = m.z - this.pz;
@@ -3460,13 +3503,18 @@ export class GameEngine {
     const diff = Math.atan2(Math.sin(targetAngle - this.currentCamAngle), Math.cos(targetAngle - this.currentCamAngle));
     this.currentCamAngle += diff * Math.min(1, dt * 10);
 
-    const dist = 28;
-    const height = 26;
+    const dist = 26;
+    const height = 24;
     this.camera.position.set(
       this.px + Math.sin(this.currentCamAngle) * dist,
       this.py + height,
       this.pz + Math.cos(this.currentCamAngle) * dist
     );
-    this.camera.lookAt(this.px, this.py + 0.5, this.pz);
+    this.camera.lookAt(this.px, this.py + 0.55, this.pz);
+
+    // Keep shadow map centered around Morgan
+    this.sunLight.position.set(this.px + 14, this.py + 26, this.pz + 12);
+    this.sunLight.target.position.set(this.px, this.py, this.pz);
+    this.sunLight.target.updateMatrixWorld();
   }
 }
